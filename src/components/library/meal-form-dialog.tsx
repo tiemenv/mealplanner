@@ -85,6 +85,9 @@ export function MealFormDialog({
     index: number;
   } | null>(null);
   const [cyclingImage, setCyclingImage] = useState(false);
+  // The imported video's thumbnail, offered as the first image option so
+  // cycling through the suggestions can always come back to it.
+  const [videoThumbnail, setVideoThumbnail] = useState("");
   // Set when a video turned out to hold several recipes: the dialog then walks
   // through them one at a time instead of editing a single draft.
   const [queue, setQueue] = useState<VideoImport[] | null>(null);
@@ -106,6 +109,7 @@ export function MealFormDialog({
       setForm(toForm(meal));
       setVideoUrl("");
       setImageOptions(null);
+      setVideoThumbnail("");
       setQueue(null);
       setQueueIndex(0);
       setQueueAdded(0);
@@ -172,6 +176,7 @@ export function MealFormDialog({
     setQueueAdded(0);
     setForm(importToForm(imports[0]));
     setImageOptions(null);
+    setVideoThumbnail(imports[0].thumbnailUrl);
     setVideoUrl("");
     setMissingRecipe(imports[0].needsRecipe);
     toast.success(
@@ -194,6 +199,7 @@ export function MealFormDialog({
     setQueueAdded(addedSoFar);
     setForm(importToForm(queue[next]));
     setImageOptions(null);
+    setVideoThumbnail(queue[next].thumbnailUrl);
     setMissingRecipe(queue[next].needsRecipe);
   }
 
@@ -311,6 +317,8 @@ export function MealFormDialog({
   /** Fills the blanks in the current draft, leaving anything typed in place. */
   function fillFromImport(s: VideoImport) {
     setMissingRecipe(s.needsRecipe);
+    setVideoThumbnail(s.thumbnailUrl);
+    setImageOptions(null);
     const filled: string[] = [];
     setForm((f) => {
       const next = { ...f };
@@ -376,19 +384,25 @@ export function MealFormDialog({
     }
 
     setCyclingImage(true);
-    const res = await suggestMealImages(title);
+    // An imported video's thumbnail takes the first of the 8 slots, so it
+    // stays reachable by cycling round; the rest come from the search.
+    const res = await suggestMealImages(title, videoThumbnail ? 7 : 8);
     setCyclingImage(false);
 
-    if (!res.ok || !res.images?.length) {
+    const stock = (res.ok && res.images) || [];
+    const urls = videoThumbnail
+      ? [videoThumbnail, ...stock.filter((u) => u !== videoThumbnail)]
+      : stock;
+    // Nothing new to show: no stock results, and at most the image already set.
+    if (!urls.some((u) => u !== form.imageUrl)) {
       toast.error(res.error ?? "No image suggestions found.");
       return;
     }
 
-    // Start at the first suggestion that differs from the current image.
-    const start = res.images.findIndex((u) => u !== form.imageUrl);
-    const index = start === -1 ? 0 : start;
-    setImageOptions({ query: title, urls: res.images, index });
-    update("imageUrl", res.images[index]);
+    // Start at the first option that differs from the current image.
+    const start = urls.findIndex((u) => u !== form.imageUrl);
+    setImageOptions({ query: title, urls, index: start });
+    update("imageUrl", urls[start]);
   }
 
   async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {

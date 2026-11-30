@@ -80,7 +80,8 @@ export interface SuggestImagesResult {
 }
 
 export async function suggestMealImages(
-  name: string
+  name: string,
+  count = 8
 ): Promise<SuggestImagesResult> {
   await getSession(); // require auth
   const title = name?.trim();
@@ -94,7 +95,8 @@ export async function suggestMealImages(
     return { ok: false, error: "Image suggestions aren't available right now." };
   }
   try {
-    const images = await fetchUnsplashImages(title, 8);
+    const n = Math.min(8, Math.max(1, Math.floor(count) || 8));
+    const images = await fetchUnsplashImages(title, n);
     if (images.length === 0) {
       return { ok: false, error: "No image suggestions found for that name." };
     }
@@ -107,6 +109,9 @@ export async function suggestMealImages(
 export interface VideoImport {
   title: string;
   imageUrl: string;
+  /** The video's own thumbnail or cover, kept so the image picker can offer
+   *  it alongside the stock suggestions. Empty when the video had none. */
+  thumbnailUrl: string;
   ingredients: string[];
   recipe: string;
   recipeUrl: string;
@@ -225,6 +230,7 @@ async function importYouTube(parsed: {
       return {
         title,
         imageUrl,
+        thumbnailUrl: thumbnail,
         ingredients: recipe.ingredients,
         recipe: recipe.instructions,
         recipeUrl,
@@ -357,7 +363,8 @@ async function importCaption({
   }
 
   const single = extraction.recipes.length === 1;
-  // Copied at most once, and only if a dish actually ends up using it.
+  // Copied at most once: every dish shares the one copy, which the image
+  // picker offers even when a dish's own image came from a stock search.
   let cover: Promise<string> | null = null;
   const coverImage = () => (cover ??= persistCoverImage(thumbnailUrls, source));
 
@@ -373,6 +380,7 @@ async function importCaption({
       return {
         title,
         imageUrl,
+        thumbnailUrl: await coverImage(),
         ingredients: recipe.ingredients,
         recipe: recipe.instructions,
         // Neither platform has an equivalent of YouTube's &t=, so every dish
