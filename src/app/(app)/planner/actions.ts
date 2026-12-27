@@ -6,6 +6,7 @@ import { Meal, type MealDoc } from "@/models/Meal";
 import { MealPlan, type MealPlanDoc } from "@/models/MealPlan";
 import { serializeMeal, serializeMealPlan } from "@/lib/serialize";
 import { generateWeek, regenerateSlot, sortSlots } from "@/lib/generate";
+import { shiftWeek } from "@/lib/week";
 import type { MealPlanView, MealView, SlotView } from "@/lib/types";
 import type { MealType } from "@/lib/constants";
 
@@ -67,6 +68,44 @@ export async function generatePlan(
         createdByClerkId: session.clerkId,
       },
       $setOnInsert: { ownerKey, weekStart },
+    },
+    { upsert: true, returnDocument: "after" }
+  ).lean()) as MealPlanDoc;
+
+  return { ok: true, plan: serializeMealPlan(doc) };
+}
+
+/**
+ * Copies one week's plan into the following week, verbatim — meals, locks and
+ * wildcards — as a starting template to edit from there. If the target week
+ * already has a plan it is left untouched and `conflict` is returned, so the
+ * client can ask before overwriting.
+ */
+export async function copyPlanToNextWeek(
+  weekStart: string,
+  overwrite = false
+): Promise<PlanResult & { conflict?: boolean }> {
+  const session = await getSession();
+  await dbConnect();
+  const ownerKey = session.workspace.ownerKey;
+
+  const targetWeekStart = shiftWeek(weekStart, 1);
+  const [source, target] = await Promise.all([
+    MealPlan.findOne({ ownerKey, weekStart }).lean() as Promise<MealPlanDoc | null>,
+    MealPlan.findOne({ ownerKey, weekStart: targetWeekStart }).lean() as Promise<MealPlanDoc | null>,
+  ]);
+  if (!source) return { ok: false, error: "Generate a plan first." };
+  if (target && !overwrite) return { ok: false, conflict: true };
+
+  const doc = (await MealPlan.findOneAndUpdate(
+    { ownerKey, weekStart: targetWeekStart },
+    {
+      $set: {
+        vegPercent: source.vegPercent,
+        slots: source.slots,
+        createdByClerkId: session.clerkId,
+      },
+      $setOnInsert: { ownerKey, weekStart: targetWeekStart },
     },
     { upsert: true, returnDocument: "after" }
   ).lean()) as MealPlanDoc;

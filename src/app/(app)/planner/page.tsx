@@ -6,7 +6,7 @@ import { MealPlan, type MealPlanDoc } from "@/models/MealPlan";
 import { Invite } from "@/models/Invite";
 import { serializeMeal, serializeMealPlan } from "@/lib/serialize";
 import { countVisibleCollections } from "@/lib/collections";
-import { getWeekStart } from "@/lib/week";
+import { getDefaultWeekStart } from "@/lib/week";
 import { PlannerClient } from "@/components/planner/planner-client";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -24,7 +24,7 @@ export default async function PlannerPage({
   const ownerKey = session.workspace.ownerKey;
 
   const weekStart =
-    week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? week : getWeekStart();
+    week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? week : getDefaultWeekStart();
 
   const mealDocs = (await Meal.find({ ownerKey })
     .sort({ name: 1 })

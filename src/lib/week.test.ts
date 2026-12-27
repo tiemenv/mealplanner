@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   dateForDay,
   formatWeekRange,
+  getDefaultWeekStart,
   getWeekStart,
   shiftWeek,
 } from "@/lib/week";
@@ -33,6 +34,31 @@ describe("getWeekStart", () => {
   it("crosses month and year boundaries", () => {
     // Jan 1 2027 is a Friday, so its week starts in December.
     expect(getWeekStart(on(2027, 1, 1))).toBe("2026-12-28");
+  });
+});
+
+describe("getDefaultWeekStart", () => {
+  it("stays on the current week on weekdays", () => {
+    // Mon Aug 3 – Fri Aug 7 2026.
+    for (const day of [3, 4, 5, 6, 7]) {
+      expect(getDefaultWeekStart(on(2026, 8, day))).toBe("2026-08-03");
+    }
+  });
+
+  it("moves to next week on the weekend", () => {
+    // Sat Aug 8 and Sun Aug 9 2026 close the week starting Aug 3.
+    expect(getDefaultWeekStart(on(2026, 8, 8))).toBe("2026-08-10");
+    expect(getDefaultWeekStart(on(2026, 8, 9))).toBe("2026-08-10");
+  });
+
+  it("lands on the Monday that follows a Sunday", () => {
+    expect(getDefaultWeekStart(on(2026, 8, 9))).not.toBe("2026-08-03");
+    expect(shiftWeek(getDefaultWeekStart(on(2026, 8, 9)), -1)).toBe("2026-08-03");
+  });
+
+  it("crosses month and year boundaries from a weekend", () => {
+    // Sat Jan 2 2027 belongs to the week starting Mon Dec 28 2026.
+    expect(getDefaultWeekStart(on(2027, 1, 2))).toBe("2027-01-04");
   });
 });
 

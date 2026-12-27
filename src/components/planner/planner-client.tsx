@@ -19,6 +19,7 @@ import {
   ShoppingCart,
   Plus,
   CircleDashed,
+  Copy,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -29,7 +30,7 @@ import { MealPickerDialog } from "@/components/planner/meal-picker-dialog";
 import { ShoppingListDialog } from "@/components/planner/shopping-list-dialog";
 import { useSlotDrag } from "@/components/planner/use-slot-drag";
 import { MEAL_TYPES, MEAL_TYPE_LABELS, type MealType } from "@/lib/constants";
-import { DAY_NAMES, formatWeekRange, dateForDay, shiftWeek, getWeekStart } from "@/lib/week";
+import { DAY_NAMES, formatWeekRange, dateForDay, shiftWeek, getWeekStart, getDefaultWeekStart } from "@/lib/week";
 import type { MealPlanView, MealView, SlotView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
@@ -40,6 +41,7 @@ import {
   clearSlot,
   setSlotMeal,
   setSlotWildcard,
+  copyPlanToNextWeek,
 } from "@/app/(app)/planner/actions";
 
 interface SlotPos {
@@ -142,6 +144,27 @@ export function PlannerClient({
     });
   }
 
+  /** Ports this week's plan into the week that follows it, to edit there. */
+  function handleCopyToNextWeek() {
+    startTransition(async () => {
+      let res = await copyPlanToNextWeek(weekStart);
+      if (res.conflict) {
+        if (!window.confirm("Next week already has a plan. Overwrite it with this one?"))
+          return;
+        res = await copyPlanToNextWeek(weekStart, true);
+      }
+      if (res.ok && res.plan) {
+        setPlan(res.plan);
+        setVegPercent(res.plan.vegPercent);
+        const target = shiftWeek(weekStart, 1);
+        router.push(`/planner?week=${target}`);
+        toast.success(`Copied to the week of ${formatWeekRange(target)}`);
+      } else if (!res.conflict) {
+        toast.error(res.error ?? "Failed to copy");
+      }
+    });
+  }
+
   function runSlotAction(promise: Promise<{ ok: boolean; error?: string; plan?: MealPlanView }>) {
     startTransition(async () => {
       const res = await promise;
@@ -177,6 +200,9 @@ export function PlannerClient({
 
   const hasMeals = meals.length > 0;
   const isThisWeek = weekStart === getWeekStart();
+  // The weekend default opens on next week; mark that week so it reads as
+  // deliberate rather than like a navigation mistake.
+  const isUpNext = !isThisWeek && weekStart === getDefaultWeekStart();
 
   return (
     <div className="space-y-6">
@@ -195,6 +221,11 @@ export function PlannerClient({
             {isThisWeek && (
               <Badge variant="secondary" className="ml-1">
                 This week
+              </Badge>
+            )}
+            {isUpNext && (
+              <Badge variant="secondary" className="ml-1">
+                Next week
               </Badge>
             )}
           </div>
@@ -255,6 +286,22 @@ export function PlannerClient({
               >
                 <ShoppingCart className="mr-2 h-4 w-4" />
                 Shopping list
+              </Button>
+            )}
+            {plan && (
+              <Button
+                size="lg"
+                variant="outline"
+                onClick={handleCopyToNextWeek}
+                disabled={pending}
+                title="Copy this week's plan as a template into next week"
+              >
+                {pending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Copy className="mr-2 h-4 w-4" />
+                )}
+                Copy to next week
               </Button>
             )}
             <Button

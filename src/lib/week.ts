@@ -11,6 +11,16 @@ export function getWeekStart(base: Date = new Date(), offsetWeeks = 0): string {
   return d.toISOString().slice(0, 10);
 }
 
+/**
+ * The week the planner should open on. Saturday and Sunday belong to a week
+ * that is already over for planning purposes, so from the weekend on the
+ * default is the following week.
+ */
+export function getDefaultWeekStart(base: Date = new Date()): string {
+  const day = base.getDay(); // 0 = Sun ... 6 = Sat
+  return getWeekStart(base, day === 0 || day === 6 ? 1 : 0);
+}
+
 /** Adds `weeks` to a yyyy-mm-dd Monday string and returns the new Monday. */
 export function shiftWeek(weekStart: string, weeks: number): string {
   const d = new Date(weekStart + "T00:00:00Z");
