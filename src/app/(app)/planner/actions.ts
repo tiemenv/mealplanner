@@ -89,6 +89,24 @@ export async function generatePlan(
 }
 
 /**
+ * Removes a week's plan entirely, returning the week to the blank default:
+ * no document, so the grid renders empty and the next edit starts fresh.
+ */
+export async function clearPlan(
+  weekStart: string
+): Promise<{ ok: boolean; error?: string }> {
+  const session = await getSession();
+  await dbConnect();
+
+  await MealPlan.deleteOne({
+    ownerKey: session.workspace.ownerKey,
+    weekStart,
+  });
+
+  return { ok: true };
+}
+
+/**
  * Copies one week's plan into the following week, verbatim — meals, locks and
  * wildcards — as a starting template to edit from there. If the target week
  * already has a plan it is left untouched and `conflict` is returned, so the

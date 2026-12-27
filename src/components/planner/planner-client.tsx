@@ -20,6 +20,7 @@ import {
   Plus,
   CircleDashed,
   Copy,
+  Eraser,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -42,6 +43,7 @@ import {
   setSlotMeal,
   setSlotWildcard,
   copyPlanToNextWeek,
+  clearPlan,
 } from "@/app/(app)/planner/actions";
 
 interface SlotPos {
@@ -144,6 +146,21 @@ export function PlannerClient({
     });
   }
 
+  /** Back to a blank week: the stored plan is removed, not just emptied. */
+  function handleClearWeek() {
+    if (!window.confirm("Clear the whole week? Every slot is emptied, including locked ones."))
+      return;
+    startTransition(async () => {
+      const res = await clearPlan(weekStart);
+      if (res.ok) {
+        setPlan(null);
+        toast.success("Week cleared");
+      } else {
+        toast.error(res.error ?? "Failed to clear");
+      }
+    });
+  }
+
   /** Ports this week's plan into the week that follows it, to edit there. */
   function handleCopyToNextWeek() {
     startTransition(async () => {
@@ -200,6 +217,10 @@ export function PlannerClient({
 
   const hasMeals = meals.length > 0;
   const isThisWeek = weekStart === getWeekStart();
+  // Only offer clearing when clearing would change something.
+  const hasPlanContent = !!plan?.slots.some(
+    (s) => s.mealId || s.wildcard || s.locked
+  );
   // The weekend default opens on next week; mark that week so it reads as
   // deliberate rather than like a navigation mistake.
   const isUpNext = !isThisWeek && weekStart === getDefaultWeekStart();
@@ -302,6 +323,18 @@ export function PlannerClient({
                   <Copy className="mr-2 h-4 w-4" />
                 )}
                 Copy to next week
+              </Button>
+            )}
+            {plan && hasPlanContent && (
+              <Button
+                size="lg"
+                variant="outline"
+                onClick={handleClearWeek}
+                disabled={pending}
+                title="Empty every slot and remove this week's plan"
+              >
+                <Eraser className="mr-2 h-4 w-4" />
+                Clear week
               </Button>
             )}
             <Button
