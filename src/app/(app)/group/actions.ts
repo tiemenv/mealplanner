@@ -9,6 +9,7 @@ import { UserProfile } from "@/models/UserProfile";
 import { Meal, type MealDoc } from "@/models/Meal";
 import { MealPlan, type MealPlanDoc } from "@/models/MealPlan";
 import { getDefaultWeekStart } from "@/lib/week";
+import { findUnsharedMeals, mealFingerprint } from "@/lib/library-merge";
 
 export interface ActionResult {
   ok: boolean;
@@ -46,26 +47,36 @@ export async function setHouseholdSize(size: number): Promise<ActionResult> {
 }
 
 /**
- * Seeds a fresh group workspace with the creator's personal data, so moving
- * into a household doesn't start from an empty library. Meals are copied,
- * never moved: the personal workspace stays intact, so leaving the group
- * brings the personal view back exactly as it was. Plans from the current
- * planning week onward follow along, with slot meal ids remapped to the
- * copied meals. Returns the number of meals carried over.
+ * Combines a member's personal library into a group's shared one. Meals the
+ * group doesn't have yet are copied in — never moved, so the personal
+ * workspace stays intact and leaving the group restores it exactly — and the
+ * member's plans from the current planning week onward fill in any week the
+ * household hasn't planned. Exact duplicates are skipped, so running it more
+ * than once (or after someone left and rejoined) adds nothing twice.
  */
-async function carryOverPersonalLibrary(
+async function mergePersonalLibrary(
   clerkId: string,
-  toOwnerKey: string
-): Promise<number> {
+  groupOwnerKey: string
+): Promise<{ mealsAdded: number }> {
   const fromOwnerKey = `user:${clerkId}`;
-  const personalMeals = (await Meal.find({ ownerKey: fromOwnerKey })
-    .lean()) as unknown as MealDoc[];
+  const [personalMeals, groupMeals] = (await Promise.all([
+    Meal.find({ ownerKey: fromOwnerKey }).lean(),
+    Meal.find({ ownerKey: groupOwnerKey }).lean(),
+  ])) as unknown as [MealDoc[], MealDoc[]];
 
+  const unshared = findUnsharedMeals(personalMeals, groupMeals);
+
+  // Every personal meal must resolve to a group meal id: the copied ones to
+  // their new document, the skipped duplicates to the existing copy — either
+  // way the plans brought over below point at a real shared meal.
+  const existingIdByFingerprint = new Map(
+    groupMeals.map((g) => [mealFingerprint(g), g._id.toString()] as const)
+  );
   const idMap = new Map<string, string>();
-  if (personalMeals.length > 0) {
+  if (unshared.length > 0) {
     const inserted = (await Meal.insertMany(
-      personalMeals.map((m) => ({
-        ownerKey: toOwnerKey,
+      unshared.map((m) => ({
+        ownerKey: groupOwnerKey,
         name: m.name,
         diet: m.diet,
         mealTypes: m.mealTypes,
@@ -79,22 +90,37 @@ async function carryOverPersonalLibrary(
         createdByClerkId: m.createdByClerkId,
       }))
     )) as unknown as MealDoc[];
-    personalMeals.forEach((m, i) =>
+    unshared.forEach((m, i) =>
       idMap.set(m._id.toString(), inserted[i]._id.toString())
     );
   }
+  for (const m of personalMeals) {
+    if (idMap.has(m._id.toString())) continue;
+    const existingId = existingIdByFingerprint.get(mealFingerprint(m));
+    if (existingId) idMap.set(m._id.toString(), existingId);
+  }
 
-  // Weeks already past stay in the personal workspace; only the week being
-  // planned and the future are shared with the household.
+  // Weeks already past stay personal; only the week being planned and the
+  // future are shared with the household, and never over an existing plan.
+  const fromWeek = getDefaultWeekStart();
   const plans = (await MealPlan.find({
     ownerKey: fromOwnerKey,
-    weekStart: { $gte: getDefaultWeekStart() },
+    weekStart: { $gte: fromWeek },
   }).lean()) as unknown as MealPlanDoc[];
+  const plannedWeeks = new Set(
+    ((await MealPlan.find({
+      ownerKey: groupOwnerKey,
+      weekStart: { $gte: fromWeek },
+    })
+      .select("weekStart")
+      .lean()) as unknown as { weekStart: string }[]).map((p) => p.weekStart)
+  );
+  const plansToAdd = plans.filter((p) => !plannedWeeks.has(p.weekStart));
 
-  if (plans.length > 0) {
+  if (plansToAdd.length > 0) {
     await MealPlan.insertMany(
-      plans.map((p) => ({
-        ownerKey: toOwnerKey,
+      plansToAdd.map((p) => ({
+        ownerKey: groupOwnerKey,
         weekStart: p.weekStart,
         vegPercent: p.vegPercent,
         createdByClerkId: clerkId,
@@ -109,7 +135,7 @@ async function carryOverPersonalLibrary(
     );
   }
 
-  return personalMeals.length;
+  return { mealsAdded: unshared.length };
 }
 
 export async function createGroup(name: string): Promise<ActionResult> {
@@ -126,11 +152,13 @@ export async function createGroup(name: string): Promise<ActionResult> {
     memberClerkIds: [session.clerkId],
   });
 
-  // Best effort: if the carry-over fails the group starts empty and the
-  // owner can still import their personal library from the group page, so
-  // a failure here must not block the creation itself.
+  // Combine libraries: the group starts with a copy of the creator's meals
+  // (never a move, so leaving restores the personal view) plus their current
+  // and future plans. Best effort — a failure leaves the group empty and the
+  // standing import card on the group page offers a retry, so this must not
+  // block the creation itself.
   try {
-    await carryOverPersonalLibrary(
+    await mergePersonalLibrary(
       session.clerkId,
       `group:${group._id.toString()}`
     );
@@ -148,13 +176,13 @@ export async function createGroup(name: string): Promise<ActionResult> {
 }
 
 /**
- * Brings the owner's personal library into an empty group — the manual
- * version of the automatic carry-over, for groups created before it existed.
- * Only offered while the group library is still empty, so the import can
- * never duplicate meals that are already shared.
+ * Brings the signed-in member's personal library into their group — the
+ * manual version of the automatic merge on create/accept, for groups that
+ * predate it or meals added since joining. Deduplication makes it safe to
+ * run any time; it only ever adds what the household doesn't have.
  */
 export async function importPersonalLibrary(): Promise<
-  ActionResult & { count?: number }
+  ActionResult & { mealsAdded?: number }
 > {
   const impersonationError = await rejectImpersonators();
   if (impersonationError) return { ok: false, error: impersonationError };
@@ -163,32 +191,21 @@ export async function importPersonalLibrary(): Promise<
   if (session.workspace.type !== "group" || !session.workspace.group) {
     return { ok: false, error: "Create or join a group first." };
   }
-  if (session.workspace.group.ownerClerkId !== session.clerkId) {
-    return {
-      ok: false,
-      error: "Only the group owner can import their personal library.",
-    };
-  }
 
   await dbConnect();
-  const [groupMealCount, personalMealCount] = await Promise.all([
-    Meal.countDocuments({ ownerKey: session.workspace.ownerKey }),
-    Meal.countDocuments({ ownerKey: `user:${session.clerkId}` }),
-  ]);
-  if (groupMealCount > 0) {
-    return { ok: false, error: "This group already has meals." };
-  }
-  if (personalMealCount === 0) {
-    return { ok: false, error: "Your personal library is empty." };
-  }
-
   try {
-    const count = await carryOverPersonalLibrary(
+    const { mealsAdded } = await mergePersonalLibrary(
       session.clerkId,
       session.workspace.ownerKey
     );
+    if (mealsAdded === 0) {
+      return {
+        ok: false,
+        error: "Your personal library is already part of this household.",
+      };
+    }
     revalidateAll();
-    return { ok: true, count };
+    return { ok: true, mealsAdded };
   } catch {
     return { ok: false, error: "Could not import your personal library." };
   }
@@ -276,6 +293,16 @@ export async function acceptInvite(inviteId: string): Promise<ActionResult> {
     { $set: { groupId: group._id } }
   );
   await Invite.updateOne({ _id: inviteId }, { $set: { status: "accepted" } });
+
+  // Combine libraries: the joining member's meals become part of the shared
+  // library (a copy, deduped against what the group already has). Best
+  // effort — a failure leaves them in the group with the standing import
+  // card on the group page to retry from.
+  try {
+    await mergePersonalLibrary(session.clerkId, group._id.toString());
+  } catch {
+    // Member can import manually from the group page.
+  }
 
   revalidateAll();
   return { ok: true };

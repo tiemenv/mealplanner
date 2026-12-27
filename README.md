@@ -18,7 +18,7 @@ Build a library of your meals (tagged by diet, meal type and cuisine), then auto
   - a **veg vs non-veg slider** to set the target weekly mix
   - **lock** slots you like, **shuffle** a single slot, **swap** in a specific meal, or **clear** a slot
   - browse and plan any week (past / future)
-- **Groups** — create one shared workspace, **invite members by email**, accept/decline invites, manage members. While in a group you use the **shared** library and plans (personal mode otherwise; one group at a time). Creating a group seeds it with your personal library — a copy, never a move — along with your current and future weekly plans.
+- **Groups** — create one shared workspace, **invite members by email**, accept/decline invites, manage members. While in a group you use the **shared** library and plans (personal mode otherwise; one group at a time). Households combine libraries: creating one seeds it with your personal meals, and joining one merges yours in — always a copy, never a move, with exact duplicates skipped — and everyone's current and future weekly plans carry over for any week the household hasn't planned.
 - **Collections** — ready-made sets of meals anyone can browse and import, either whole or dish by dish. Imports skip anything already in your library. Curating collections is gated behind a **creator** role (see below).
 
 ## Tech / architecture

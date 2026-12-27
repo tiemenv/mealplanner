@@ -43,8 +43,8 @@ interface Props {
   members: MemberView[];
   pendingInvites: InviteView[];
   myInvites: InviteView[];
-  /** Owner-only, while the group library is still empty. */
-  canImportPersonalLibrary?: boolean;
+  /** Meals this viewer could still contribute to the shared library. */
+  personalMealsToAdd?: number;
 }
 
 export function GroupClient(props: Props) {
@@ -243,7 +243,7 @@ function MemberView({
   isOwner,
   members,
   pendingInvites,
-  canImportPersonalLibrary,
+  personalMealsToAdd = 0,
 }: Props) {
   const [email, setEmail] = useState("");
   const [pending, startTransition] = useTransition();
@@ -264,7 +264,9 @@ function MemberView({
     startTransition(async () => {
       const res = await importPersonalLibrary();
       if (res.ok) {
-        toast.success(`Brought ${res.count} meals into this household`);
+        toast.success(
+          `Brought ${res.mealsAdded} ${res.mealsAdded === 1 ? "meal" : "meals"} into this household`
+        );
       } else {
         toast.error(res.error ?? "Failed");
       }
@@ -329,7 +331,7 @@ function MemberView({
         </CardContent>
       </Card>
 
-      {canImportPersonalLibrary && (
+      {personalMealsToAdd > 0 && (
         <Card className="md:col-span-2 border-primary/40 bg-primary/5">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -338,9 +340,12 @@ function MemberView({
           </CardHeader>
           <CardContent className="flex flex-wrap items-center justify-between gap-4">
             <p className="text-sm text-muted-foreground">
-              Your personal library isn&apos;t part of this household yet. Bring
-              it over (a copy — your personal library stays as it is), along
-              with your current and future weekly plans.
+              Your personal library has {personalMealsToAdd}{" "}
+              {personalMealsToAdd === 1 ? "meal" : "meals"} this household
+              doesn&apos;t have yet. Bringing them over adds a copy — your
+              personal library stays as it is — and your current and future
+              weekly plans follow for any week this household hasn&apos;t
+              planned.
             </p>
             <Button onClick={handleImport} disabled={pending}>
               {pending ? (
@@ -348,7 +353,7 @@ function MemberView({
               ) : (
                 <Import className="mr-2 h-4 w-4" />
               )}
-              Bring my library over
+              Bring {personalMealsToAdd} over
             </Button>
           </CardContent>
         </Card>

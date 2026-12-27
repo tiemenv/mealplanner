@@ -2,7 +2,8 @@ import { dbConnect } from "@/lib/mongoose";
 import { getSession } from "@/lib/workspace";
 import { UserProfile, type UserProfileDoc } from "@/models/UserProfile";
 import { Invite, type InviteDoc } from "@/models/Invite";
-import { Meal } from "@/models/Meal";
+import { Meal, type MealDoc } from "@/models/Meal";
+import { findUnsharedMeals } from "@/lib/library-merge";
 import { GroupClient } from "@/components/group/group-client";
 import type { MemberView, InviteView } from "@/lib/types";
 
@@ -44,16 +45,17 @@ export default async function GroupPage() {
       invitedByName: d.invitedByName,
     }));
 
-    // Rescue path for groups created before carry-over existed: the owner can
-    // pull their personal library in as long as the group is still empty.
-    const [groupMealCount, personalMealCount] = await Promise.all([
-      Meal.countDocuments({ ownerKey: session.workspace.ownerKey }),
-      Meal.countDocuments({ ownerKey: `user:${session.clerkId}` }),
-    ]);
-    const canImportPersonalLibrary =
-      group.ownerClerkId === session.clerkId &&
-      groupMealCount === 0 &&
-      personalMealCount > 0;
+    // Standing offer for every member: how many of this viewer's personal
+    // meals the household library doesn't have yet. Covers groups created
+    // before merging existed, meals added after joining, and retries.
+    const [personalMealDocs, groupMealDocs] = (await Promise.all([
+      Meal.find({ ownerKey: `user:${session.clerkId}` }).lean(),
+      Meal.find({ ownerKey: session.workspace.ownerKey }).lean(),
+    ])) as unknown as [MealDoc[], MealDoc[]];
+    const personalMealsToAdd = findUnsharedMeals(
+      personalMealDocs,
+      groupMealDocs
+    ).length;
 
     return (
       <GroupClient
@@ -64,7 +66,7 @@ export default async function GroupPage() {
         members={members}
         pendingInvites={pendingInvites}
         myInvites={[]}
-        canImportPersonalLibrary={canImportPersonalLibrary}
+        personalMealsToAdd={personalMealsToAdd}
       />
     );
   }
