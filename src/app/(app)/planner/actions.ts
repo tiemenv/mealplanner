@@ -8,7 +8,7 @@ import { serializeMeal, serializeMealPlan } from "@/lib/serialize";
 import { generateWeek, regenerateSlot, sortSlots } from "@/lib/generate";
 import { shiftWeek } from "@/lib/week";
 import type { MealPlanView, MealView, SlotView } from "@/lib/types";
-import type { MealType } from "@/lib/constants";
+import { DAYS, MEAL_TYPES, type MealType } from "@/lib/constants";
 
 export interface PlanResult {
   ok: boolean;
@@ -30,6 +30,19 @@ function toStoredSlots(slots: SlotView[]) {
     // A slot holding a meal is never a wildcard, whatever the caller passed.
     wildcard: !s.mealId && !!s.wildcard,
   }));
+}
+
+/** A fresh week: every slot empty and unlocked. */
+function blankSlots(): SlotView[] {
+  return DAYS.flatMap((_, day) =>
+    MEAL_TYPES.map((mealType) => ({
+      day,
+      mealType,
+      mealId: null,
+      locked: false,
+      wildcard: false,
+    }))
+  );
 }
 
 export async function generatePlan(
@@ -133,16 +146,26 @@ async function mutatePlan(
     MealPlan.findOne({ ownerKey, weekStart }).lean() as Promise<MealPlanDoc | null>,
     options.withMeals ? loadMeals(ownerKey) : Promise.resolve([]),
   ]);
-  if (!existing) {
-    return { ok: false, error: "Generate a plan first." };
-  }
 
-  const slots = mutate(serializeMealPlan(existing).slots, meals);
+  // An unplanned week behaves as a blank plan: editing any slot starts the
+  // document instead of demanding a generated plan first.
+  const slots = mutate(
+    existing ? serializeMealPlan(existing).slots : blankSlots(),
+    meals
+  );
 
   const doc = (await MealPlan.findOneAndUpdate(
     { ownerKey, weekStart },
-    { $set: { slots: toStoredSlots(sortSlots(slots)) } },
-    { returnDocument: "after" }
+    {
+      $set: { slots: toStoredSlots(sortSlots(slots)) },
+      $setOnInsert: {
+        ownerKey,
+        weekStart,
+        vegPercent: 50,
+        createdByClerkId: session.clerkId,
+      },
+    },
+    { upsert: true, returnDocument: "after" }
   ).lean()) as MealPlanDoc;
 
   return { ok: true, plan: serializeMealPlan(doc) };

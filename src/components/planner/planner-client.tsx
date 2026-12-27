@@ -322,20 +322,13 @@ export function PlannerClient({
 
       {!hasMeals ? (
         <EmptyMeals collectionCount={collectionCount} />
-      ) : !plan ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-20 text-center">
-          <Sparkles className="mb-3 h-10 w-10 text-muted-foreground" />
-          <p className="font-medium">No plan for this week yet</p>
-          <p className="text-sm text-muted-foreground">
-            Set your veg / non-veg mix and generate a varied week.
-          </p>
-        </div>
       ) : (
         <div className="space-y-3">
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <GripVertical className="h-3.5 w-3.5 shrink-0" />
-            Drag a meal by its handle onto another slot to move or swap it. Tap
-            an empty slot to pick one from your library. Lock a slot to keep it.
+            Tap an empty slot to pick a meal, or let the generator fill the
+            week. Drag a meal by its handle onto another slot to move or swap
+            it, and lock a slot to keep it.
           </p>
           {DAY_NAMES.map((dayName, dayIdx) => (
             <Card key={dayName} className="overflow-hidden p-0">
