@@ -2,6 +2,7 @@ import { dbConnect } from "@/lib/mongoose";
 import { getSession } from "@/lib/workspace";
 import { UserProfile, type UserProfileDoc } from "@/models/UserProfile";
 import { Invite, type InviteDoc } from "@/models/Invite";
+import { Meal } from "@/models/Meal";
 import { GroupClient } from "@/components/group/group-client";
 import type { MemberView, InviteView } from "@/lib/types";
 
@@ -43,6 +44,17 @@ export default async function GroupPage() {
       invitedByName: d.invitedByName,
     }));
 
+    // Rescue path for groups created before carry-over existed: the owner can
+    // pull their personal library in as long as the group is still empty.
+    const [groupMealCount, personalMealCount] = await Promise.all([
+      Meal.countDocuments({ ownerKey: session.workspace.ownerKey }),
+      Meal.countDocuments({ ownerKey: `user:${session.clerkId}` }),
+    ]);
+    const canImportPersonalLibrary =
+      group.ownerClerkId === session.clerkId &&
+      groupMealCount === 0 &&
+      personalMealCount > 0;
+
     return (
       <GroupClient
         mode="member"
@@ -52,6 +64,7 @@ export default async function GroupPage() {
         members={members}
         pendingInvites={pendingInvites}
         myInvites={[]}
+        canImportPersonalLibrary={canImportPersonalLibrary}
       />
     );
   }

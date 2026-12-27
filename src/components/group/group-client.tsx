@@ -14,6 +14,7 @@ import {
   Home,
   Minus,
   Plus,
+  Import,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ import {
   leaveGroup,
   removeMember,
   setHouseholdSize,
+  importPersonalLibrary,
 } from "@/app/(app)/group/actions";
 
 interface Props {
@@ -41,6 +43,8 @@ interface Props {
   members: MemberView[];
   pendingInvites: InviteView[];
   myInvites: InviteView[];
+  /** Owner-only, while the group library is still empty. */
+  canImportPersonalLibrary?: boolean;
 }
 
 export function GroupClient(props: Props) {
@@ -239,6 +243,7 @@ function MemberView({
   isOwner,
   members,
   pendingInvites,
+  canImportPersonalLibrary,
 }: Props) {
   const [email, setEmail] = useState("");
   const [pending, startTransition] = useTransition();
@@ -249,6 +254,17 @@ function MemberView({
       if (res.ok) {
         toast.success(`Invited ${email}`);
         setEmail("");
+      } else {
+        toast.error(res.error ?? "Failed");
+      }
+    });
+  }
+
+  function handleImport() {
+    startTransition(async () => {
+      const res = await importPersonalLibrary();
+      if (res.ok) {
+        toast.success(`Brought ${res.count} meals into this household`);
       } else {
         toast.error(res.error ?? "Failed");
       }
@@ -312,6 +328,31 @@ function MemberView({
           </ul>
         </CardContent>
       </Card>
+
+      {canImportPersonalLibrary && (
+        <Card className="md:col-span-2 border-primary/40 bg-primary/5">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Import className="h-5 w-5" /> Bring your personal meals
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center justify-between gap-4">
+            <p className="text-sm text-muted-foreground">
+              Your personal library isn&apos;t part of this household yet. Bring
+              it over (a copy — your personal library stays as it is), along
+              with your current and future weekly plans.
+            </p>
+            <Button onClick={handleImport} disabled={pending}>
+              {pending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Import className="mr-2 h-4 w-4" />
+              )}
+              Bring my library over
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
