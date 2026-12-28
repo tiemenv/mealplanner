@@ -527,7 +527,7 @@ function SlotCell({
   onPick: () => void;
   onDragHandleDown: (event: React.PointerEvent) => void;
 }) {
-  const draggable = !!meal && !locked && !disabled;
+  const active = !!meal && !locked && !disabled;
 
   return (
     <div
@@ -567,20 +567,33 @@ function SlotCell({
 
       {meal ? (
         <div className="flex items-start gap-2 rounded">
-          {draggable && (
-            <button
-              type="button"
-              aria-label={`Move ${meal.name}`}
-              title="Drag to move or swap"
-              onPointerDown={onDragHandleDown}
-              // `touch-none` hands the gesture to the pointer handlers instead
-              // of the scroller. It is scoped to the handle so that swiping
-              // anywhere else on the slot still scrolls the week.
-              className="flex size-5 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 active:cursor-grabbing touch:size-11 touch:opacity-100"
-            >
-              <GripVertical className="h-4 w-4" />
-            </button>
-          )}
+          {
+            // The handle is always rendered while a meal occupies the slot —
+            // even when locked or while an update is in flight — so its space
+            // is reserved and nothing around the slot shifts left when it
+            // briefly unmounts. It is only *active* for unlocked meals that
+            // aren't waiting on a server action.
+          }
+          <button
+            type="button"
+            aria-label={active ? `Move ${meal.name}` : undefined}
+            title={active ? "Drag to move or swap" : undefined}
+            onPointerDown={(e) => {
+              if (!active) return;
+              onDragHandleDown(e);
+            }}
+            // `touch-none` hands the gesture to the pointer handlers instead
+            // of the scroller. It is scoped to the handle so that swiping
+            // anywhere else on the slot still scrolls the week.
+            className={cn(
+              "flex size-5 shrink-0 touch-none items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 touch:size-11 touch:opacity-100",
+              active
+                ? "cursor-grab active:cursor-grabbing"
+                : "cursor-default"
+            )}
+          >
+            <GripVertical className="h-4 w-4" />
+          </button>
           <div className="shrink-0">
             {meal.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
