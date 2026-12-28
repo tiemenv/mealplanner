@@ -137,5 +137,9 @@
   }
   html {
     @apply font-sans;
+    /* Reserve the scrollbar gutter even when a page fits the viewport, so
+       content that shrinks (deleting a meal, clearing a plan slot) never
+       shifts the layout sideways when the scrollbar disappears. */
+    scrollbar-gutter: stable;
   }
 }

@@ -639,7 +639,7 @@ function SlotCell({
           onClick={onPick}
           disabled={disabled || locked}
           title={locked ? "Unlock the slot first" : "Pick a meal"}
-          className="flex w-full items-center gap-1.5 rounded py-1 text-xs text-muted-foreground hover:text-foreground disabled:hover:text-muted-foreground"
+          className="flex min-h-11 w-full items-center gap-1.5 rounded py-1 text-left text-xs text-muted-foreground hover:text-foreground disabled:hover:text-muted-foreground"
         >
           <Plus className="h-3.5 w-3.5" />
           {locked ? "No meal" : "Add a meal or drop one here"}
