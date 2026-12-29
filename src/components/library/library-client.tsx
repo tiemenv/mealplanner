@@ -6,6 +6,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MealCard } from "@/components/library/meal-card";
 import { MealFormDialog } from "@/components/library/meal-form-dialog";
+import { MealDetailDialog } from "@/components/planner/meal-detail-dialog";
 import type { MealView } from "@/lib/types";
 
 export function LibraryClient({
@@ -23,6 +24,7 @@ export function LibraryClient({
 }) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<MealView | null>(null);
+  const [viewing, setViewing] = useState<MealView | null>(null);
   const [query, setQuery] = useState("");
 
   const hasCollections = collectionCount > 0;
@@ -106,7 +108,7 @@ export function LibraryClient({
       ) : (
         <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2 lg:grid-cols-3">
           {filtered.map((meal) => (
-            <MealCard key={meal.id} meal={meal} onEdit={openEdit} />
+            <MealCard key={meal.id} meal={meal} onEdit={openEdit} onView={setViewing} />
           ))}
         </div>
       )}
@@ -116,6 +118,12 @@ export function LibraryClient({
         onOpenChange={setDialogOpen}
         meal={editing}
         cuisines={cuisines}
+      />
+
+      <MealDetailDialog
+        meal={viewing}
+        open={viewing !== null}
+        onOpenChange={(open) => !open && setViewing(null)}
       />
     </div>
   );

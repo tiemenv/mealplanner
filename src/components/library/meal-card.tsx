@@ -25,9 +25,11 @@ import { deleteMeal } from "@/app/(app)/library/actions";
 export function MealCard({
   meal,
   onEdit,
+  onView,
 }: {
   meal: MealView;
   onEdit: (meal: MealView) => void;
+  onView: (meal: MealView) => void;
 }) {
   const [pending, startTransition] = useTransition();
 
@@ -41,7 +43,16 @@ export function MealCard({
   }
 
   return (
-    <Card className="overflow-hidden p-0 gap-0">
+    <Card className="relative overflow-hidden p-0 gap-0">
+      {/* Click-anywhere detail view. The stretched button sits under the
+          card's content but above its text; the menu trigger and the recipe
+          link float above it with z-20 so both keep working. */}
+      <button
+        type="button"
+        onClick={() => onView(meal)}
+        aria-label={`View ${meal.name}`}
+        className="absolute inset-0 z-10 cursor-pointer"
+      />
       <div className="relative h-36 w-full bg-muted">
         {meal.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -55,7 +66,7 @@ export function MealCard({
             <UtensilsCrossed className="h-8 w-8" />
           </div>
         )}
-        <div className="absolute right-2 top-2">
+        <div className="absolute right-2 top-2 z-20">
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -111,7 +122,7 @@ export function MealCard({
             href={meal.recipeUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 py-1 text-sm text-primary hover:underline touch:min-h-11 touch:py-2"
+            className="relative z-20 inline-flex items-center gap-1 py-1 text-sm text-primary hover:underline touch:min-h-11 touch:py-2"
           >
             <ExternalLink className="h-3.5 w-3.5" /> Recipe link
           </a>
